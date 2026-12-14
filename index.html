@@ -1100,7 +1100,18 @@
       try {
         const network = await state.provider.getNetwork();
         if (network.chainId !== EXPECTED_CHAIN_ID) throw new Error('請先切換到 Base Sepolia');
-        const tx = await fn();
+        let tx;
+        try {
+          tx = await fn();
+        } catch (firstErr) {
+          const msg = (firstErr?.message || '') + (firstErr?.info?.error?.message || '');
+          if (msg.includes('could not coalesce')) {
+            await new Promise(r => setTimeout(r, 600));
+            tx = await fn();
+          } else {
+            throw firstErr;
+          }
+        }
         if (btn) btn.innerHTML = `<span class="spinner"></span> 等待區塊確認`;
         await tx.wait();
         const link = `https://sepolia.basescan.org/tx/${tx.hash}`;
@@ -1399,8 +1410,19 @@
         const remMs = winMs - (nowMs % winMs);
         if (remMs < 10000) {
           this.disabled = true;
-          this.innerHTML = `<span class="spinner"></span> 等待新簽到窗口 (${Math.ceil(remMs / 1000)}s)`;
-          await new Promise(r => setTimeout(r, remMs + 200));
+          const targetTime = nowMs + remMs + 200;
+          await new Promise(resolve => {
+            const updateBtn = () => {
+              const left = Math.max(0, Math.ceil((targetTime - Date.now()) / 1000));
+              this.innerHTML = `<span class="spinner"></span> 等待新簽到窗口 (${left}s)`;
+              if (Date.now() >= targetTime) {
+                clearInterval(waitTimer);
+                resolve();
+              }
+            };
+            const waitTimer = setInterval(updateBtn, 250);
+            updateBtn();
+          });
         }
         const win = Math.floor(Date.now() / winMs);
         if (await runTx(this, () => state.contract.checkIn(id, win), '簽到成功')) closeModal();
