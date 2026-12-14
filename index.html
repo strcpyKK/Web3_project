@@ -1047,8 +1047,16 @@
       const status = getEventStatus(ev);
       const isOrg = ev.organizer === state.account;
       let reg = false;
+      let checkedIn = false;
       if (state.account && state.contract) {
-        try { reg = await state.contract.isRegistered(id, state.account); } catch {}
+        try {
+          const [isReg, checkins] = await Promise.all([
+            state.contract.isRegistered(id, state.account),
+            state.contract.getCheckins(id)
+          ]);
+          reg = isReg;
+          checkedIn = checkins.some(a => a.toLowerCase() === state.account);
+        } catch {}
       }
 
       openModal(`#${ev.id} ${ev.title}`, `
@@ -1060,7 +1068,8 @@
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           ${status === 'open' && !reg ? `<button class="btn btn-primary" id="btnReg">立即報名</button>` : ''}
-          ${status === 'open' && reg ? `<button class="btn btn-amber" id="btnCancel">取消報名</button>` : ''}
+          ${status === 'open' && reg && !checkedIn ? `<button class="btn btn-amber" id="btnCancel">取消報名</button>` : ''}
+          ${reg && checkedIn ? `<span class="status-pill status-open">已完成簽到</span>` : ''}
           <button class="btn" onclick="showEventQr(${ev.id})">報名 QR</button>
           ${isOrg ? `<button class="btn" onclick="showCheckinQr(${ev.id})">簽到 QR</button>` : ''}
           ${isOrg && !ev.ended ? `<button class="btn btn-amber" id="btnEnd">結束活動</button>` : ''}
@@ -1147,11 +1156,19 @@
 
       openModal(`活動簽到 // #${id}`, `
         <p>活動：<strong>${escapeHtml(ev.title)}</strong></p>
-        <p style="font-size:0.88rem;color:var(--text-muted)">點擊下方按鈕將以當前 30 秒時間窗口送出鏈上簽到交易。</p>
+        <p style="font-size:0.88rem;color:var(--text-muted)">點擊下方按鈕將以當前 30 秒時間窗口送出鏈上簽到交易。若當前窗口剩餘不足 10 秒，將自動等待下一個新窗口以確保交易有充足時間上鏈。</p>
         <button id="btnDoCheckin" class="btn btn-primary">確認簽到</button>
       `);
       $('#btnDoCheckin').onclick = async function () {
-        const win = Math.floor(Date.now() / (QR_WINDOW_SECONDS * 1000));
+        const nowMs = Date.now();
+        const winMs = QR_WINDOW_SECONDS * 1000;
+        const remMs = winMs - (nowMs % winMs);
+        if (remMs < 10000) {
+          this.disabled = true;
+          this.innerHTML = `<span class="spinner"></span> 等待新簽到窗口 (${Math.ceil(remMs / 1000)}s)`;
+          await new Promise(r => setTimeout(r, remMs + 200));
+        }
+        const win = Math.floor(Date.now() / winMs);
         if (await runTx(this, () => state.contract.checkIn(id, win), '簽到成功')) closeModal();
       };
     }
