@@ -800,7 +800,7 @@
   <main class="container">
     <section class="hero">
       <div class="hero-card">
-        <span class="hero-tag">SEPOLIA TESTNET // ON-CHAIN EVENTS</span>
+        <span class="hero-tag">BASE SEPOLIA TESTNET // ON-CHAIN EVENTS</span>
         <h1>把相遇，留在鏈上。</h1>
         <p>去中心化活動報名與 30 秒動態 QR 簽到協議。無需中心化伺服器，所有活動狀態、報名紀錄與簽到憑證皆由智能合約公開驗證。</p>
       </div>
@@ -860,7 +860,7 @@
 
   <script>
     const CONTRACT_ADDRESS = '0x22B6864bf0757E185D25d758bf91E7d1AE244b0E';
-    const EXPECTED_CHAIN_ID = 11155111n;
+    const EXPECTED_CHAIN_ID = 84532n;
     const QR_WINDOW_SECONDS = 30;
     const ABI = [
       "function nextEventId() view returns (uint256)",
@@ -979,9 +979,9 @@
       const { createEVMClient } = await import('https://esm.sh/@metamask/connect-evm@2.1.1?bundle');
       state.metaMaskConnectClient = state.metaMaskConnectClient || await createEVMClient({
         dapp: { name: 'GATHER // 鏈上活動協議', url: location.origin },
-        api: { supportedNetworks: { '0x1': 'https://ethereum-rpc.publicnode.com', '0xaa36a7': 'https://ethereum-sepolia-rpc.publicnode.com' } }
+        api: { supportedNetworks: { '0x14a34': 'https://sepolia.base.org' } }
       });
-      await state.metaMaskConnectClient.connect({ chainIds: ['0xaa36a7'] });
+      await state.metaMaskConnectClient.connect({ chainIds: ['0x14a34'] });
       return state.metaMaskConnectClient.getProvider();
     }
 
@@ -989,7 +989,24 @@
       try {
         const wp = window.ethereum || (state.metaMaskConnectClient && state.metaMaskConnectClient.getProvider());
         if (!wp) return showToast('請先連接錢包');
-        await wp.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0xaa36a7' }] });
+        try {
+          await wp.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x14a34' }] });
+        } catch (err) {
+          if (err.code === 4902) {
+            await wp.request({
+              method: 'wallet_addEthereumChain',
+              params: [{
+                chainId: '0x14a34',
+                chainName: 'Base Sepolia',
+                nativeCurrency: { name: 'ETH', symbol: 'ETH', decimals: 18 },
+                rpcUrls: ['https://sepolia.base.org'],
+                blockExplorerUrls: ['https://sepolia.basescan.org']
+              }]
+            });
+          } else {
+            throw err;
+          }
+        }
       } catch (e) {
         showToast(parseError(e));
       }
@@ -1006,21 +1023,21 @@
         const network = await state.provider.getNetwork();
         if (network.chainId !== EXPECTED_CHAIN_ID) {
           $('#netPill').className = 'net-pill warn';
-          $('#network').textContent = '非 Sepolia';
+          $('#network').textContent = '非 Base Sepolia';
           $('#switchNetBtn').style.display = 'inline-flex';
-          return showToast('請切換至 Sepolia 測試網');
+          return showToast('請切換至 Base Sepolia 測試網');
         }
         const code = await state.provider.getCode(CONTRACT_ADDRESS);
         if (code === '0x') {
           $('#netPill').className = 'net-pill warn';
           $('#network').textContent = '找不到合約';
-          return showToast('Sepolia 上找不到合約程式碼');
+          return showToast('Base Sepolia 上找不到合約程式碼');
         }
         state.signer = await state.provider.getSigner();
         state.account = (await state.signer.getAddress()).toLowerCase();
         state.contract = new ethers.Contract(CONTRACT_ADDRESS, ABI, state.signer);
         $('#netPill').className = 'net-pill ok';
-        $('#network').textContent = 'Sepolia 已連線';
+        $('#network').textContent = 'Base Sepolia 已連線';
         $('#switchNetBtn').style.display = 'none';
         $('#connect').textContent = shortAddr(state.account);
         await loadEvents();
@@ -1077,11 +1094,11 @@
       }
       try {
         const network = await state.provider.getNetwork();
-        if (network.chainId !== EXPECTED_CHAIN_ID) throw new Error('請先切換到 Sepolia');
+        if (network.chainId !== EXPECTED_CHAIN_ID) throw new Error('請先切換到 Base Sepolia');
         const tx = await fn();
         if (btn) btn.innerHTML = `<span class="spinner"></span> 等待區塊確認`;
         await tx.wait();
-        const link = `https://sepolia.etherscan.io/tx/${tx.hash}`;
+        const link = `https://sepolia.basescan.org/tx/${tx.hash}`;
         showToast(`${escapeHtml(successMsg)} <a href="${link}" target="_blank" rel="noopener">查看交易 ↗</a>`, true);
         await loadEvents();
         return true;
@@ -1123,7 +1140,7 @@
       if (!state.contract) {
         grid.innerHTML = `
           <div class="empty-state">
-            <h3>尚未連接 Sepolia 錢包</h3>
+            <h3>尚未連接 Base Sepolia 錢包</h3>
             <p>請點擊右上角「連接錢包」以讀取鏈上活動資料、報名或管理您的活動。</p>
             <button class="btn btn-primary" onclick="connectWallet()">立即連接錢包</button>
           </div>`;
